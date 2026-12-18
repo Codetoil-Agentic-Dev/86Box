@@ -48,6 +48,7 @@ enum {
         if (gdbstub_watch_pages[gdbstub_page >> 6] & (1ULL << (gdbstub_page & 63))) \
             gdbstub_mem_access((addrs), (access) | (width));
 
+extern int      gdbstub_port; /* set by --debugger; 0 = off */
 extern int      gdbstub_step, gdbstub_next_asap;
 extern uint64_t gdbstub_watch_pages[(((uint32_t) -1) >> (MEM_GRANULARITY_BITS + 6)) + 1];
 

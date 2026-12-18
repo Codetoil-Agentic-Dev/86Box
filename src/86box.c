@@ -742,6 +742,10 @@ pc_show_usage(void)
             "--automation-token-file path\t- TCP: write the access token to 'path'\n"
             "--automation-allow-remote\t- TCP: allow a non-loopback listen address\n"
 #endif
+#ifdef USE_GDBSTUB
+            "--debugger [port]\t\t- wait for a GDB client on this machine's 'port'\n"
+            "\t\t\t\t   (default 12345) before starting the machine\n"
+#endif
             "-A or --assetpath path\t\t- set 'path' to be asset path\n"
 #ifdef SHOW_EXTRA_PARAMS
             "-C or --config path\t\t- set 'path' to be config file\n"
@@ -925,6 +929,16 @@ usage:
             snprintf(automation_token_file, sizeof(automation_token_file), "%s", argv[++c]);
         } else if (!strcasecmp(argv[c], "--automation-allow-remote")) {
             automation_allow_remote = 1;
+#endif
+#ifdef USE_GDBSTUB
+        } else if (!strcasecmp(argv[c], "--debugger")) {
+            gdbstub_port = 12345;
+            /* The port is optional: take the next argument only if it is a number. */
+            if (((c + 1) < argc) && argv[c + 1][0] && (strspn(argv[c + 1], "0123456789") == strlen(argv[c + 1]))) {
+                gdbstub_port = atoi(argv[++c]);
+                if ((gdbstub_port < 1) || (gdbstub_port > 65535))
+                    goto usage;
+            }
 #endif
         } else if (!strcasecmp(argv[c], "--fullscreen") || !strcasecmp(argv[c], "-F")) {
             start_in_fullscreen = 1;

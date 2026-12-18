@@ -349,6 +349,7 @@ static gdbstub_breakpoint_t *first_rwatch = NULL;
 static gdbstub_breakpoint_t *first_wwatch = NULL;
 static gdbstub_breakpoint_t *first_awatch = NULL;
 
+int      gdbstub_port = 0; /* 0: no debugger wanted (no --debugger) */
 int      gdbstub_step = 0;
 int      gdbstub_next_asap = 0;
 uint64_t gdbstub_watch_pages[(((uint32_t) -1) >> (MEM_GRANULARITY_BITS + 6)) + 1];
@@ -1805,6 +1806,10 @@ gdbstub_mem_access(uint32_t *addrs, int access)
 void
 gdbstub_init(void)
 {
+    /* Without --debugger, open no port and leave the CPU alone. */
+    if (!gdbstub_port)
+        return;
+
 #ifdef _WIN32
     WSAStartup(MAKEWORD(2, 2), &wsa);
 #endif
@@ -1834,10 +1839,10 @@ gdbstub_init(void)
 #endif
 
     /* Bind GDB server socket. */
-    int                port      = 12345;
+    int                port      = gdbstub_port;
     struct sockaddr_in bind_addr = {
         .sin_family = AF_INET,
-        .sin_addr   = { .s_addr = INADDR_ANY },
+        .sin_addr   = { .s_addr = htonl(INADDR_LOOPBACK) },
         .sin_port   = htons(port)
     };
     if (bind(gdbstub_socket, (struct sockaddr *) &bind_addr, sizeof(bind_addr)) == -1) {
