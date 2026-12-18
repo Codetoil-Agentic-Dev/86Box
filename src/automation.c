@@ -75,6 +75,8 @@ typedef int sock_t;
 #include <86box/video.h>
 #include <86box/version.h>
 #include <86box/nvr.h>
+#include <86box/apm.h>
+#include <86box/nvr.h>
 #include <86box/acpi.h>
 #include <86box/automation.h>
 #ifdef USE_GDBSTUB
@@ -421,10 +423,10 @@ cmd_info(void)
     sb_printf(&resp, "],\"floppy\":[");
     first = 1;
     for (int i = 0; i < FDD_NUM; i++) {
-        if (!drives[i].image_path[0])
+        if (!floppyfns[i][0])
             continue;
         sb_printf(&resp, "%s{\"drive\":%d,\"file\":", first ? "" : ",", i);
-        sb_json_string(&resp, drives[i].image_path);
+        sb_json_string(&resp, floppyfns[i]);
         sb_printf(&resp, "}");
         first = 0;
     }
@@ -824,10 +826,6 @@ handle_request(char *line)
            pointer; mouse_automation lets ours through without touching the
            UI's capture state, so a visible window keeps working normally. */
         mouse_automation = 1;
-        /* With a tablet configured as well, input goes to one device at a
-           time: this one is for the mouse. */
-        if (mouse_both_enabled())
-            mouse_input_mode = 0;
         mouse_scale(atoi(argv[1]), atoi(argv[2]));
         mouse_set_buttons_ex(atoi(argv[3]));
         respond_ok_time();
@@ -836,7 +834,7 @@ handle_request(char *line)
            last frame, as screenshots have it; tablet out: lifted away. For
            the configured tablet, touch screen or light pen; a mouse, if one
            is configured too, keeps getting the mouse command. */
-        if (!tablet_type)
+        if (mouse_input_mode == 0) /* 6.0: a tablet is configured as the mouse */
             respond_error("no tablet configured");
         else if (argc == 2) {
             mouse_set_buttons_ex(0);
@@ -849,8 +847,6 @@ handle_request(char *line)
             double y = (atof(argv[2]) + 0.5) / frame_h;
 
             mouse_automation = 1;
-            if (mouse_input_mode == 0)
-                mouse_input_mode = 1;
             mouse_x_abs               = (x < 0.0) ? 0.0 : ((x > 1.0) ? 1.0 : x);
             mouse_y_abs               = (y < 0.0) ? 0.0 : ((y > 1.0) ? 1.0 : y);
             mouse_tablet_in_proximity = 1; /* over monitor 0 */
@@ -1013,14 +1009,14 @@ handle_request(char *line)
         if ((id < 0) || (id >= FDD_NUM)) {
             respond_error("bad drive");
         } else if (!strcmp(argv[1], "eject")) {
-            fdd_close(&drives[id]);
+            fdd_close(id);
             ui_sb_update_icon_state(SB_FLOPPY | id, 1);
             respond_ok_time();
         } else if (!strcmp(argv[1], "load") && (argc >= 4)) {
-            fdd_close(&drives[id]);
-            drives[id].read_only = 0;
-            fdd_load(&drives[id], rest[3]);
-            ui_sb_update_icon_state(SB_FLOPPY | id, drives[id].image_path[0] ? 0 : 1);
+            fdd_close(id);
+            ui_writeprot[id] = 0;
+            fdd_load(id, rest[3]);
+            ui_sb_update_icon_state(SB_FLOPPY | id, floppyfns[id][0] ? 0 : 1);
             respond_ok_time();
         } else
             respond_error("usage: fdd load <drive> <path> | fdd eject <drive>");
@@ -1066,8 +1062,6 @@ handle_request(char *line)
         complete();
         if (acpi_enabled)
             acpi_pwrbut_pressed = 1;
-        else if (device_has_power_button())
-            device_power_button();
         else
             plat_power_off();
         return;
